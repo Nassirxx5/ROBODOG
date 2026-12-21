@@ -3,7 +3,7 @@
 
 Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
 
-//------------------------------ PCA9685 SERVO VALUES (UNCHANGED) ------------------------------
+//------------------------------ PCA9685 SERVO VALUES ------------------------------
 
 #define SERVO_0_0 330     // LEFT FRONT hip 0
 #define SERVO_M90_0 260   // LEFT FRONT hip -90
@@ -36,7 +36,7 @@ Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
 //-------------------------------------------------------------------------------------------------
 
 bool StartPos = false;
-String activeCmd = "STOP"; // Defaults to STOP so it actively holds standPose()
+String activeCmd = "STOP"; // Defaults to STOP and holds standPose()
 
 const float L1 = 5.6;   // hip vertical
 const float L2 = 12.7;  // femur
@@ -91,11 +91,15 @@ void pollSerialCommand() {
       activeCmd = "ESTOP";
       for (int ch = 0; ch < 12; ch++) pwm.setPWM(ch, 0, 0);
     } else if (cmd == "POWER" || cmd == "STAND" || cmd == "STOP") {
-      activeCmd = "STOP";
-      standPose();
+      if (activeCmd != "STOP") {
+        activeCmd = "STOP";
+        standPose();
+      }
     } else if (cmd == "SIT") {
-      activeCmd = "SIT";
-      sitPose();
+      if (activeCmd != "SIT") {
+        activeCmd = "SIT";
+        sitPose();
+      }
     } else if (cmd == "FORWARD" || cmd == "BACKWARD" ||
                cmd == "TURN_LEFT" || cmd == "TURN_RIGHT") {
       activeCmd = cmd;
@@ -105,6 +109,7 @@ void pollSerialCommand() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(10); // Prevents 1-second stalls if a newline is dropped
   pwm.begin();
   pwm.setPWMFreq(50);
 
@@ -131,13 +136,8 @@ void loop() {
     TurnLeft(3, 10);
   } else if (activeCmd == "TURN_RIGHT") {
     TurnRight(3, 10);
-  } else if (activeCmd == "STOP") {
-    standPose();
-    delay(20);
-  } else if (activeCmd == "SIT") {
-    sitPose();
-    delay(20);
   }
+  // STOP, SIT, and ESTOP are already held by the PCA9685 — no repeated I2C spam needed
 }
 
 //----------------------------------------------------
@@ -205,20 +205,17 @@ void TrotForward(int t, int cycles) {
   }
 }
 
-// Mirrored directly from TrotForward so backward stride & timing match forward walking
 void TrotBackward(int t, int cycles) {
   float X = L4;
   float BX = L4;
-  float floorY = -26;
+  float floorY = -26.5; // slightly more downward pressure for grip
   int ST = 4;
 
-  // Exact Z-mirror of TrotForward around center Z = -0.5:
-  // Forward had: AZ = -3 (push back), BZ = +2 (swing fwd), CZ = -1 (touchdown), DZ = -1 (mid-stance)
-  float AZ = 2;     // push forward to move body backward
-  float BY = -22;   // identical foot lift height
-  float BZ = -3;    // swing backward in the air
-  float CZ = 0;     // touchdown back
-  float DZ = 0;     // mid-stance
+  float AZ = 3.5;       // stronger backward push stroke
+  float BY = -22;       // kept at -22 so LF leg clears the chassis
+  float BZ = -3.0;
+  float CZ = -0.5;      // re-centered to match forward balance point
+  float DZ = -0.5;
 
   float OldPos[4][3] = {
     {StartX, StartY, StartZ}, {StartX, StartY, StartZ},
@@ -248,7 +245,7 @@ void TrotBackward(int t, int cycles) {
         {X, floorY, AZ}, {X, floorY, CZ}, {X, floorY, CZ}, {X, floorY, AZ}
       };
       interpolation(NewPos1, NewPos2, ST);
-      delay(t * 10);
+      delay(t * 13); // extra stance grip time
 
       pollSerialCommand();
       if (activeCmd != "BACKWARD") break;
@@ -263,13 +260,12 @@ void TrotBackward(int t, int cycles) {
         {X, floorY, CZ}, {X, floorY, AZ}, {X, floorY, AZ}, {X, floorY, CZ}
       };
       interpolation(NewPos3, NewPos4, ST);
-      delay(t * 10);
+      delay(t * 13); // extra stance grip time
     }
     ReturnToStartPosition(NewPos);
   }
 }
 
-// Fixed TurnRight: exact mirror of your working TurnLeft (swapped BX1/BX2 and FrontZ=-1)
 void TurnRight(int t, int cycles) {
   float FrontZ = -1;
   float BackZ = -3;
@@ -279,8 +275,8 @@ void TurnRight(int t, int cycles) {
   int HOLD = 2;
   float AX = HX(2, 5);
   float BY = -22.5;
-  float BX1 = HX(5, 5);  // swing target for LF & RB (opposite of TurnLeft)
-  float BX2 = HX(1, 5);  // swing target for RF & LB (opposite of TurnLeft)
+  float BX1 = HX(1, 5);  // swapped to mirror TurnLeft properly
+  float BX2 = HX(5, 5);  // swapped to mirror TurnLeft properly
   float CX = HX(4, 5);
   float DX = HX(3, 5);
 
