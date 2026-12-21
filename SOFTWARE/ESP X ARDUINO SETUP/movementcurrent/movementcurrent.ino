@@ -208,13 +208,16 @@ void TrotForward(int t, int cycles) {
 void TrotBackward(int t, int cycles) {
   float X = L4;
   float BX = L4;
-  float floorY = -26.5; // slightly more downward pressure for grip
+  float floorY = -26.0; // matched to TrotForward so LB stops dragging under weight
   int ST = 4;
 
-  float AZ = 3.5;       // stronger backward push stroke
+  // Steering trim to counter backward-right drift:
+  // Shorten AZ_L or increase AZ_R if it still drifts right; flip if it drifts left.
+  float AZ_L = 3.2;     // push stroke for LEFT legs (LF = 0, LB = 2)
+  float AZ_R = 3.8;     // push stroke for RIGHT legs (RF = 1, RB = 3)
   float BY = -22;       // kept at -22 so LF leg clears the chassis
   float BZ = -3.0;
-  float CZ = -0.5;      // re-centered to match forward balance point
+  float CZ = -0.5;
   float DZ = -0.5;
 
   float OldPos[4][3] = {
@@ -222,7 +225,7 @@ void TrotBackward(int t, int cycles) {
     {StartX, StartY, StartZ}, {StartX, StartY, StartZ}
   };
   float NewPos[4][3] = {
-    {X, floorY, CZ}, {X, floorY, AZ}, {X, floorY, AZ}, {X, floorY, CZ}
+    {X, floorY, CZ}, {X, floorY, AZ_R}, {X, floorY, AZ_L}, {X, floorY, CZ}
   };
 
   if (StartPos == true) {
@@ -242,10 +245,10 @@ void TrotBackward(int t, int cycles) {
       delay(t);
 
       float NewPos2[4][3] = {
-        {X, floorY, AZ}, {X, floorY, CZ}, {X, floorY, CZ}, {X, floorY, AZ}
+        {X, floorY, AZ_L}, {X, floorY, CZ}, {X, floorY, CZ}, {X, floorY, AZ_R}
       };
       interpolation(NewPos1, NewPos2, ST);
-      delay(t * 13); // extra stance grip time
+      delay(t * 13);
 
       pollSerialCommand();
       if (activeCmd != "BACKWARD") break;
@@ -257,10 +260,10 @@ void TrotBackward(int t, int cycles) {
       delay(t);
 
       float NewPos4[4][3] = {
-        {X, floorY, CZ}, {X, floorY, AZ}, {X, floorY, AZ}, {X, floorY, CZ}
+        {X, floorY, CZ}, {X, floorY, AZ_R}, {X, floorY, AZ_L}, {X, floorY, CZ}
       };
       interpolation(NewPos3, NewPos4, ST);
-      delay(t * 13); // extra stance grip time
+      delay(t * 13);
     }
     ReturnToStartPosition(NewPos);
   }
@@ -275,8 +278,8 @@ void TurnRight(int t, int cycles) {
   int HOLD = 2;
   float AX = HX(2, 5);
   float BY = -22.5;
-  float BX1 = HX(1, 5);  // swapped to mirror TurnLeft properly
-  float BX2 = HX(5, 5);  // swapped to mirror TurnLeft properly
+  float BX1 = HX(5, 5);  // swing past CX (4) toward 5
+  float BX2 = HX(1, 5);  // swing past AX (2) toward 1
   float CX = HX(4, 5);
   float DX = HX(3, 5);
 
@@ -299,9 +302,10 @@ void TurnRight(int t, int cycles) {
       pollSerialCommand();
       if (activeCmd != "TURN_RIGHT") break;
 
+      // RF & LB swing past CX (4) to BX1 (5) — exact mirror of TurnLeft
       float NewPos1[4][3] = {
-        {DX, floorY, FrontZ}, {BX2, BY, FrontZ},
-        {BX2, BY, BackZ},     {DX, floorY, BackZ}
+        {DX, floorY, FrontZ}, {BX1, BY, FrontZ},
+        {BX1, BY, BackZ},     {DX, floorY, BackZ}
       };
       interpolation(NewPos, NewPos1, ST, SD);
       delay(t);
@@ -316,9 +320,10 @@ void TurnRight(int t, int cycles) {
       pollSerialCommand();
       if (activeCmd != "TURN_RIGHT") break;
 
+      // LF & RB swing past AX (2) to BX2 (1) — exact mirror of TurnLeft
       float NewPos3[4][3] = {
-        {BX1, BY, FrontZ},    {DX, floorY, FrontZ},
-        {DX, floorY, BackZ},  {BX1, BY, BackZ}
+        {BX2, BY, FrontZ},    {DX, floorY, FrontZ},
+        {DX, floorY, BackZ},  {BX2, BY, BackZ}
       };
       interpolation(NewPos2, NewPos3, ST, SD);
       delay(t);
